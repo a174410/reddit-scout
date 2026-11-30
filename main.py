@@ -70,17 +70,35 @@ KEYWORDS = [
     "feedback",
 ]
 
-USER_AGENT = os.getenv(
-    "USER_AGENT", "Mozilla/5.0 (compatible; GetAceOfferScout/1.0)"
-).strip()
-LOOKBACK_HOURS = int(os.getenv("LOOKBACK_HOURS", "12"))
-SCORE_THRESHOLD = int(os.getenv("SCORE_THRESHOLD", "7"))
-MAX_CANDIDATES = int(os.getenv("MAX_CANDIDATES", "30"))
-RSS_LIMIT = int(os.getenv("RSS_LIMIT", "25"))
+def _env_int(name: str, default: int) -> int:
+    """Read an int env var, tolerating unset/empty/blank values.
 
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").strip()
+    GitHub Actions injects an unset secret as an empty string, not as an
+    absent variable, so os.getenv(name, default) alone is not enough.
+    """
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        print(f"[warn] {name}={raw!r} is not an integer; using {default}", file=sys.stderr)
+        return default
+
+
+USER_AGENT = (
+    os.getenv("USER_AGENT") or "Mozilla/5.0 (compatible; GetAceOfferScout/1.0)"
+).strip()
+LOOKBACK_HOURS = _env_int("LOOKBACK_HOURS", 12)
+SCORE_THRESHOLD = _env_int("SCORE_THRESHOLD", 7)
+MAX_CANDIDATES = _env_int("MAX_CANDIDATES", 30)
+RSS_LIMIT = _env_int("RSS_LIMIT", 25)
+
+LLM_BASE_URL = (
+    os.getenv("LLM_BASE_URL") or "https://api.openai.com/v1"
+).strip()
 LLM_API_KEY = os.getenv("LLM_API_KEY", "").strip()
-LLM_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini").strip()
+LLM_MODEL = (os.getenv("LLM_MODEL") or "gpt-4o-mini").strip()
 FEISHU_WEBHOOK_URL = os.getenv("FEISHU_WEBHOOK_URL", "").strip()
 
 REQUEST_TIMEOUT = 25
