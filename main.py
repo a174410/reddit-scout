@@ -216,17 +216,25 @@ def _fetch_pullpush(sub: str) -> list[Post]:
 
 
 def _fetch_arcticshift(sub: str) -> list[Post]:
-    """Fallback source: Arctic Shift Reddit archive."""
+    """Primary source: Arctic Shift Reddit archive (near-real-time index)."""
     url = "https://arctic-shift.photon-reddit.com/api/posts/search"
-    response = requests.get(
-        url,
-        params={"subreddit": sub, "limit": RSS_LIMIT, "sort": "desc"},
-        headers={"User-Agent": USER_AGENT},
-        timeout=REQUEST_TIMEOUT,
-    )
-    response.raise_for_status()
-    items = (response.json() or {}).get("data") or []
-    return [p for p in (_post_from_api(sub, item) for item in items) if p]
+    last_error: Exception | None = None
+    for attempt in range(2):  # transient 422/5xx happens occasionally
+        try:
+            response = requests.get(
+                url,
+                params={"subreddit": sub, "limit": RSS_LIMIT, "sort": "desc"},
+                headers={"User-Agent": USER_AGENT},
+                timeout=REQUEST_TIMEOUT,
+            )
+            response.raise_for_status()
+            items = (response.json() or {}).get("data") or []
+            return [p for p in (_post_from_api(sub, item) for item in items) if p]
+        except Exception as exc:
+            last_error = exc
+            if attempt == 0:
+                time.sleep(2)
+    raise last_error if last_error else RuntimeError("Arctic Shift failed")
 
 
 def _fetch_rss(sub: str) -> list[Post]:
