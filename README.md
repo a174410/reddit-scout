@@ -1,0 +1,77 @@
+# Reddit Scout — GetAceOffer 冷启动线索 Agent
+
+一个跑在 GitHub Actions 上的轻量级监听脚本：通过 **Reddit 公开 RSS**（无需 Reddit API、无需 OAuth）抓取 4 个目标板块的最新帖子，做时间窗口 + 关键词初筛后交给大模型打分。命中高意向帖子时，自动生成「80% 具体建议 + 1 句坦诚自荐」的英文回复草稿，汇总成飞书富文本报告推送。**没有命中 ≥ 7 分的帖子时静默结束，不打扰。**
+
+```
+RSS 抓取 → 12h 时间窗 + 关键词初筛 → LLM 打分/拟稿 → 飞书推送
+```
+
+## 目标板块
+
+- r/cscareerquestions
+- r/ExperiencedDevs
+- r/dataengineering
+- r/interviews
+
+## 文件结构
+
+```
+reddit-scout/
+├── main.py                      # 全部逻辑：抓取、初筛、LLM、推送
+├── requirements.txt             # feedparser / requests / openai
+├── .env.example                 # 环境变量样例（本地调试用）
+├── .github/workflows/scout.yml  # 每天两次定时 + 手动触发
+└── README.md
+```
+
+## GitHub Secrets 配置
+
+进入仓库 **Settings → Secrets and variables → Actions → New repository secret**，配置以下 4 项（前 3 项必填）：
+
+| Secret | 说明 | 示例 |
+| --- | --- | --- |
+| `LLM_API_KEY` | 模型 API Key | `sk-...` |
+| `LLM_BASE_URL` | OpenAI 兼容端点 | OpenAI `https://api.openai.com/v1`；DeepSeek `https://api.deepseek.com/v1`；OpenRouter `https://openrouter.ai/api/v1` |
+| `LLM_MODEL` | 模型名 | `gpt-4o-mini` / `deepseek-chat` / `openai/gpt-4o-mini` |
+| `FEISHU_WEBHOOK_URL` | 飞书机器人 Webhook 地址 | `https://open.feishu.cn/open-apis/bot/v2/hook/...` |
+
+可选 Secrets（不填则用代码默认值）：`LOOKBACK_HOURS`（默认 12）、`SCORE_THRESHOLD`（默认 7）、`MAX_CANDIDATES`（默认 30）、`RSS_LIMIT`（默认 25）、`USER_AGENT`。
+
+> 所有密钥只存在 GitHub Secrets 里，脚本不落盘、不打印。**不要把 `.env` 提交到仓库**（已在 `.gitignore` 中排除）。
+
+## 定时与手动触发
+
+- **自动**：每天北京时间 **09:00 和 21:00** 各跑一次（cron 用 UTC 表示：`0 1,13 * * *`）。
+- **手动**：仓库 **Actions → Reddit Scout → Run workflow**，用于测试配置是否生效。
+
+> GitHub 的定时任务在整点高峰期可能延迟几分钟，属正常现象。
+
+## 本地调试
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env      # 填入真实的 key 和 webhook
+python main.py
+```
+
+脚本会先读取真实的进程环境变量，未设置时才回退到 `.env` 文件，所以 CI 里只用 Secrets 即可。
+
+## 打分与推送规则
+
+- **初筛关键词**（标题或正文含任一，不区分大小写）：`behavioral`、`star method`、`rambling`、`filler`、`failed interview`、`mock interview`、`interview prep`、`non-native`、`english`、`job description`、`recording`、`feedback`。
+- **LLM 输出**：严格 JSON（`score` 1-10 / `summary_zh` 中文 2 句 / `draft_reply_en`）。仅 `score >= 7` 时才生成英文草稿；草稿要求 80% 针对帖主问题的具体建议，末尾最多 1 句 `Full disclosure: I built...` 带出 getaceoffer.com 的 12 免费积分、无需绑卡，无营销腔、无感叹号堆砌。
+- **推送**：所有命中帖子按分数降序汇总为一封飞书富文本消息，含标题、原帖直达链接、中文痛点摘要、可直接复制的英文草稿。
+- **静默**：本次无命中，或没有候选帖，均不发送任何通知。
+
+## 合规与限流
+
+- 使用可识别的自定义 User-Agent：`Mozilla/5.0 (compatible; GetAceOfferScout/1.0)`，便于版主识别与联系。
+- 板块之间随机等待 **2~3 秒**，降低 429 风险；单板块抓取失败不影响其他板块。
+- 只读取公开 RSS，不登录、不发帖、不抓取个人数据。
+
+**排障**：如果某个板块抓取失败，Actions 日志里会出现 `[warn] r/xxx fetch failed`，其余板块照常运行；如果所有板块都失败或没有候选帖，脚本静默结束（不推送飞书）。若 GitHub Actions 长时间零命中，先手动触发一次查看日志确认 RSS 是否可达。
+
+## 成本与配额
+
+每次运行最多把 `MAX_CANDIDATES`（默认 30）条候选帖送给 LLM，每条约 1 次 `max_tokens=900` 的调用。按每天 2 次估算，费用取决于实际命中量与所选模型；用 `gpt-4o-mini` 或 `deepseek-chat` 成本很低。
