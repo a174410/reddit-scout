@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reddit demand scout for getaceoffer.com cold-start outreach.
 
-Flow: Reddit archive APIs (PullPush primary, Arctic Shift fallback, public RSS
+Flow: Reddit archive APIs (Arctic Shift primary, PullPush fallback, public RSS
 last resort; no Reddit OAuth needed) -> recency + keyword prefilter -> LLM
 intent scoring & reply drafting -> Feishu digest of high-intent posts.
 
@@ -262,16 +262,20 @@ def _fetch_rss(sub: str) -> list[Post]:
 
 
 def fetch_subreddit(sub: str) -> list[Post]:
-    """Fetch one subreddit, trying sources in order until one succeeds."""
+    """Fetch one subreddit, trying sources in order until one succeeds.
+
+    Arctic Shift goes first because its index is near-real-time; PullPush's
+    index lags by weeks, so its posts get filtered out by the time window.
+    """
     for name, fetcher in (
-        ("PullPush", _fetch_pullpush),
         ("ArcticShift", _fetch_arcticshift),
+        ("PullPush", _fetch_pullpush),
         ("RSS", _fetch_rss),
     ):
         try:
             posts = fetcher(sub)
             if posts:
-                if name != "PullPush":
+                if name != "ArcticShift":
                     print(f"[info] r/{sub}: using fallback source {name}")
                 return posts
         except Exception as exc:

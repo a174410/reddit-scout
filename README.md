@@ -10,8 +10,8 @@ Reddit 数据抓取 → 12h 时间窗 + 关键词初筛 → LLM 打分/拟稿 �
 
 GitHub Actions 的共享 IP 会被 Reddit 官方 RSS 全面限流（403/429），因此脚本按以下顺序自动切换数据源，**全部无需 Reddit API Key / OAuth**：
 
-1. **PullPush.io**（主）— 公开 Reddit 存档 API，对数据中心 IP 友好
-2. **Arctic Shift**（备）— 另一个公开 Reddit 存档 API
+1. **Arctic Shift**（主）— 公开 Reddit 存档 API，索引接近实时，对数据中心 IP 友好
+2. **PullPush.io**（备）— 另一个公开存档 API，但索引可能滞后数周，只作兜底
 3. **Reddit 官方 RSS**（最后兜底）— 本地或自有 IP 环境下可能可用
 
 三者返回格式统一，上层逻辑不变。某个源失败会自动尝试下一个，只有全部失败才会跳过该板块。
