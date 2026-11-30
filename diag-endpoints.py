@@ -1,18 +1,15 @@
-import requests, time
-sub = "cscareerquestions"
+import requests, time, json
 UA = "Mozilla/5.0 (compatible; GetAceOfferScout/1.0)"
 urls = [
-    f"https://rss.reddit.com/r/{sub}/new.rss?limit=25",
-    f"https://rss.reddit.com/r/{sub}/new/.rss?limit=25",
-    f"https://rss.reddit.com/r/{sub}/.rss?limit=25",
-    f"https://www.reddit.com/r/{sub}/new.rss?limit=25&sort=new",
-    f"https://feeds.reddit.com/r/{sub}/new.rss?limit=25",
+    ("pullpush", "https://api.pullpush.io/reddit/search/submission/?subreddit=cscareerquestions&size=5&sort=desc&sort_type=created_utc"),
+    ("arcticshift", "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=cscareerquestions&limit=5&sort=desc"),
+    ("oauth-reachability", "https://oauth.reddit.com/r/cscareerquestions/new?limit=5"),
 ]
-for u in urls:
+for name, u in urls:
     try:
-        r = requests.get(u, headers={"User-Agent":UA}, timeout=15)
-        print(f"{r.status_code} len={len(r.content)} {u}")
-        print("   ", r.text[:200].replace('\n',' '))
+        r = requests.get(u, headers={"User-Agent":UA}, timeout=20)
+        print(f"[{name}] {r.status_code} len={len(r.content)}")
+        print("   ", r.text[:300].replace('\n',' '))
     except Exception as e:
-        print(f"ERR {u}: {type(e).__name__}")
+        print(f"[{name}] ERR {type(e).__name__}: {str(e)[:100]}")
     time.sleep(1)
