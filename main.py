@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Reddit demand scout for getaceoffer.com cold-start outreach.
 
-Flow: public RSS (no Reddit API) -> recency + keyword prefilter -> LLM intent
-scoring & reply drafting -> Feishu digest of high-intent posts.
+Flow: Reddit archive APIs (PullPush primary, Arctic Shift fallback, public RSS
+last resort; no Reddit OAuth needed) -> recency + keyword prefilter -> LLM
+intent scoring & reply drafting -> Feishu digest of high-intent posts.
 
 Designed to run as a single GitHub Actions job. All configuration comes from
 environment variables; a local .env file is read as a fallback for convenience.
@@ -177,12 +178,62 @@ def _published_dt(entry: Any) -> datetime | None:
         return None
 
 
-def fetch_subreddit(sub: str) -> list[Post]:
-    """Fetch one subreddit's public RSS with a compliant, identifiable UA."""
-    query = urlencode({"limit": RSS_LIMIT})
-    url = f"https://www.reddit.com/r/{sub}/new.rss?{query}"
+def _post_from_api(sub: str, item: dict) -> Post | None:
+    """Convert a Reddit submission JSON object into a Post."""
+    created = item.get("created_utc")
+    if created is None:
+        return None
+    try:
+        published = datetime.fromtimestamp(float(created), tz=timezone.utc)
+    except (TypeError, ValueError, OSError):
+        return None
+    title = item.get("title") or ""
+    permalink = item.get("permalink") or ""
+    if not title or not permalink:
+        return None
+    link = f"https://www.reddit.com{permalink}" if permalink.startswith("/") else permalink
+    body = _strip_html(item.get("selftext") or "")
+    return Post(sub, title, link, published, body)
+
+
+def _fetch_pullpush(sub: str) -> list[Post]:
+    """Primary source: PullPush Reddit archive (works from datacenter IPs)."""
+    url = "https://api.pullpush.io/reddit/search/submission/"
     response = requests.get(
         url,
+        params={
+            "subreddit": sub,
+            "size": RSS_LIMIT,
+            "sort": "desc",
+            "sort_type": "created_utc",
+        },
+        headers={"User-Agent": USER_AGENT},
+        timeout=REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    items = (response.json() or {}).get("data") or []
+    return [p for p in (_post_from_api(sub, item) for item in items) if p]
+
+
+def _fetch_arcticshift(sub: str) -> list[Post]:
+    """Fallback source: Arctic Shift Reddit archive."""
+    url = "https://arctic-shift.photon-reddit.com/api/posts/search"
+    response = requests.get(
+        url,
+        params={"subreddit": sub, "limit": RSS_LIMIT, "sort": "desc"},
+        headers={"User-Agent": USER_AGENT},
+        timeout=REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    items = (response.json() or {}).get("data") or []
+    return [p for p in (_post_from_api(sub, item) for item in items) if p]
+
+
+def _fetch_rss(sub: str) -> list[Post]:
+    """Last resort: Reddit's own public Atom feed (often blocked on CI IPs)."""
+    response = requests.get(
+        f"https://www.reddit.com/r/{sub}/new.rss",
+        params={"limit": RSS_LIMIT},
         headers={
             "User-Agent": USER_AGENT,
             "Accept": "application/atom+xml, application/xml, text/xml, */*",
@@ -191,7 +242,6 @@ def fetch_subreddit(sub: str) -> list[Post]:
     )
     response.raise_for_status()
     feed = feedparser.parse(response.text)
-
     posts: list[Post] = []
     for entry in feed.entries:
         published = _published_dt(entry)
@@ -202,12 +252,31 @@ def fetch_subreddit(sub: str) -> list[Post]:
         if not title or not link:
             continue
         content = getattr(entry, "content", None)
-        if content:
-            body = _strip_html(content[0].get("value", ""))
-        else:
-            body = _strip_html(getattr(entry, "summary", "") or "")
+        body = (
+            _strip_html(content[0].get("value", ""))
+            if content
+            else _strip_html(getattr(entry, "summary", "") or "")
+        )
         posts.append(Post(sub, title, link, published, body))
     return posts
+
+
+def fetch_subreddit(sub: str) -> list[Post]:
+    """Fetch one subreddit, trying sources in order until one succeeds."""
+    for name, fetcher in (
+        ("PullPush", _fetch_pullpush),
+        ("ArcticShift", _fetch_arcticshift),
+        ("RSS", _fetch_rss),
+    ):
+        try:
+            posts = fetcher(sub)
+            if posts:
+                if name != "PullPush":
+                    print(f"[info] r/{sub}: using fallback source {name}")
+                return posts
+        except Exception as exc:
+            print(f"[warn] r/{sub} via {name} failed: {exc}", file=sys.stderr)
+    return []
 
 
 def prefilter(posts: list[Post], now: datetime) -> list[Post]:
