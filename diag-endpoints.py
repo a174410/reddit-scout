@@ -1,18 +1,12 @@
-import requests, time
+import requests
 sub = "cscareerquestions"
 urls = [
+    f"https://www.reddit.com/r/{sub}/new.rss?limit=25",
     f"https://www.reddit.com/r/{sub}/new/.rss?limit=25",
-    f"https://rsshub.app/reddit/r/{sub}/new",
-    f"https://rsshub.rssforever.com/reddit/r/{sub}/new",
-    f"https://rsshub.app/reddit/r/{sub}",
-    f"https://www.reddit.com/r/{sub}/new/.rss?limit=25&raw_json=1",
 ]
 for u in urls:
-    try:
-        r = requests.get(u, headers={"User-Agent":"Mozilla/5.0 (compatible; GetAceOfferScout/1.0)"}, timeout=15)
-        head = r.text[:80].replace('\n',' ')
-        print(f"  {r.status_code} len={len(r.content)} {u}")
-        print(f"      head: {head}")
-    except Exception as e:
-        print(f"  ERR {u}: {type(e).__name__}")
-    time.sleep(1)
+    for ua in ["Mozilla/5.0 (compatible; GetAceOfferScout/1.0)", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"]:
+        r = requests.get(u, headers={"User-Agent":ua}, timeout=15)
+        print(f"=== {r.status_code} {u} | UA={ua[:30]} ===")
+        print(r.text[:600])
+        print()
