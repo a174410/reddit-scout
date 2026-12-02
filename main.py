@@ -424,7 +424,7 @@ def build_feishu_payload(hits: list[Post]) -> dict:
                 "bold",
             )
         ],
-        [{"tag": "hr"}],
+        [_text("────────────────────")],
     ]
     for post in hits:
         content.append(
@@ -435,7 +435,7 @@ def build_feishu_payload(hits: list[Post]) -> dict:
         if post.draft_reply_en:
             content.append([_text("英文回复草稿（可直接复制）：", "bold")])
             content.append([_text(post.draft_reply_en)])
-        content.append([{"tag": "hr"}])
+        content.append([_text("────────────────────")])
 
     return {
         "msg_type": "post",
