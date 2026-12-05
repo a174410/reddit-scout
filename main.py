@@ -201,8 +201,14 @@ def _post_from_api(sub: str, item: dict) -> Post | None:
     permalink = item.get("permalink") or ""
     if not title or not permalink:
         return None
+    # Archived posts include removed/deleted ones that can no longer be
+    # replied to. Skip them at the source so the Feishu feed stays actionable.
+    removed_by = item.get("removed_by_category")
+    raw_selftext = (item.get("selftext") or "").strip()
+    if removed_by or raw_selftext in ("[removed]", "[deleted]"):
+        return None
     link = f"https://www.reddit.com{permalink}" if permalink.startswith("/") else permalink
-    body = _strip_html(item.get("selftext") or "")
+    body = _strip_html(raw_selftext)
     return Post(sub, title, link, published, body)
 
 
