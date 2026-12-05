@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from html import unescape
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import feedparser
 import requests
@@ -101,6 +101,16 @@ LLM_BASE_URL = (
 LLM_API_KEY = os.getenv("LLM_API_KEY", "").strip()
 LLM_MODEL = (os.getenv("LLM_MODEL") or "gpt-4o-mini").strip()
 FEISHU_WEBHOOK_URL = os.getenv("FEISHU_WEBHOOK_URL", "").strip()
+# Only these subreddits may carry a one-line "Full disclosure: I built..." in
+# the draft. Empty by default: several monitored subs ban promotion outright.
+PROMO_ALLOWED_SUBS = {
+    s.strip().lower()
+    for s in (os.getenv("PROMO_ALLOWED_SUBS") or "").split(",")
+    if s.strip()
+}
+# Optional one-click reply helper page; when set, Feishu cards link here with
+# the draft and permalink so the human only has to paste and send.
+REPLY_TOOL_URL = os.getenv("REPLY_TOOL_URL", "").strip().rstrip("/")
 
 REQUEST_TIMEOUT = 25
 
@@ -128,7 +138,7 @@ DRAFT REPLY (only when score >= 7, otherwise empty string):
 - Write 120-200 words of English.
 - ~80% must be specific, actionable advice for THIS poster's actual problem: name the concrete steps, a reusable structure, or what to practice and how. Generic encouragement is worthless.
 - Sound like an experienced engineer colleague, not a coach or a brand. No buzzwords, no exclamation marks, no "great question!".
-- End with AT MOST ONE sentence of honest self-disclosure that starts with "Full disclosure: I built..." and mentions getaceoffer.com plus the 12 free credits with no card required. Never claim it will guarantee an offer.
+- Do NOT mention any product, brand, website, URL, or self-disclosure. Several monitored subreddits (notably r/interviews) ban advertising or soliciting services outright, even free ones, and many ban AI-written text. The draft must be pure, usable advice. A human reviewer decides separately whether any disclosure is appropriate for that community.
 - Do not fabricate personal anecdotes or specific numbers about the poster.
 - If the post asks something you cannot help with, keep the advice honest and lower the score instead of forcing a pitch.
 
@@ -365,7 +375,16 @@ def analyze_post(post: Post, client: OpenAI) -> dict | None:
         f"Title: {post.title}\n"
         f"Body: {post.body[:3000]}\n"
         f"Matched keywords: {', '.join(post.keywords)}\n\n"
-        "Return the strict JSON object now."
+        + (
+            "This community permits transparent self-disclosure: end the draft "
+            "with at most one short sentence starting 'Full disclosure: I built' "
+            "that names getaceoffer.com and the 12 free credits. Never claim it "
+            "guarantees an offer.\n\n"
+            if post.subreddit.lower() in PROMO_ALLOWED_SUBS
+            else "This community does NOT permit promotion. The draft must not "
+            "mention getaceoffer.com, any product, or any link.\n\n"
+        )
+        + "Return the strict JSON object now."
     )
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -435,6 +454,16 @@ def build_feishu_payload(hits: list[Post]) -> dict:
         if post.draft_reply_en:
             content.append([_text("英文回复草稿（可直接复制）：", "bold")])
             content.append([_text(post.draft_reply_en)])
+            if REPLY_TOOL_URL:
+                tool_url = (
+                    f"{REPLY_TOOL_URL}/reply.html"
+                    f"?d={quote(post.draft_reply_en, safe='')}"
+                    f"&u={quote(post.link, safe='')}"
+                    f"&s={quote(post.subreddit, safe='')}"
+                )
+                content.append(
+                    [{"tag": "a", "text": "一键复制草稿并打开原帖 →", "href": tool_url}]
+                )
         content.append([_text("────────────────────")])
 
     return {

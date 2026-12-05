@@ -32,6 +32,8 @@ jobs:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
           FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          REPLY_TOOL_URL: ${{ secrets.REPLY_TOOL_URL || 'https://getaceoffer.com' }}
+          PROMO_ALLOWED_SUBS: ${{ secrets.PROMO_ALLOWED_SUBS || '' }}
           LOOKBACK_HOURS: ${{ secrets.LOOKBACK_HOURS || '12' }}
           SCORE_THRESHOLD: ${{ secrets.SCORE_THRESHOLD || '7' }}
           MAX_CANDIDATES: ${{ secrets.MAX_CANDIDATES || '30' }}

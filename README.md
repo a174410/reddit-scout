@@ -45,7 +45,13 @@ reddit-scout/
 | `LLM_MODEL` | 模型名 | `gpt-4o-mini` / `deepseek-chat` / `openai/gpt-4o-mini` |
 | `FEISHU_WEBHOOK_URL` | 飞书机器人 Webhook 地址 | `https://open.feishu.cn/open-apis/bot/v2/hook/...` |
 
-可选 Secrets（不填则用代码默认值）：`LOOKBACK_HOURS`（默认 12）、`SCORE_THRESHOLD`（默认 7）、`MAX_CANDIDATES`（默认 30）、`RSS_LIMIT`（默认 25）、`USER_AGENT`。
+可选 Secrets（不填则用代码默认值）：`REPLY_TOOL_URL`（一键回复工具页站点根地址，默认 `https://getaceoffer.com`）、`LOOKBACK_HOURS`（默认 12）、`SCORE_THRESHOLD`（默认 7）、`MAX_CANDIDATES`（默认 30）、`RSS_LIMIT`（默认 25）、`USER_AGENT`。
+
+### 回复合规与半自动流程
+
+- **草稿默认不含任何产品/链接/自我推荐**。r/interviews 等板块明令禁止推广，AI 生成的推广文案同样违规。仅在 `PROMO_ALLOWED_SUBS`（逗号分隔的板块名，默认空）中列出的板块，草稿才会附带一句 `Full disclosure`。确认某板块允许披露后再加。
+- 飞书卡片中的「一键复制草稿并打开原帖 →」链接指向 `REPLY_TOOL_URL/reply.html`，打开即自动复制草稿（浏览器可能拦截，页面内有手动复制按钮），并可直接跳转到原帖。**发送动作始终由人完成**，不做 API 自动发帖——Reddit 2026 年严打自动化发帖，商用还需单独申请许可，封号会连带丢失账号积累的 GEO 信号。
+- 工具页源码在 GetAceOffer 仓库 `public/reply.html`，需随站点一起部署。
 
 > 所有密钥只存在 GitHub Secrets 里，脚本不落盘、不打印。**不要把 `.env` 提交到仓库**（已在 `.gitignore` 中排除）。
 
